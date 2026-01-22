@@ -1,0 +1,301 @@
+﻿<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>연말정산 도우미 (v.월세)</title>
+    <style>
+        /* v2.0의 깔끔한 디자인 스타일 유지 */
+        :root {
+            --primary: #4f46e5;
+            --secondary: #64748b;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg: #f3f4f6;
+            --card: #ffffff;
+        }
+        body { font-family: 'Pretendard', -apple-system, sans-serif; background: var(--bg); color: #1e293b; padding: 20px; line-height: 1.5; }
+        .container { max-width: 600px; margin: 0 auto; background: var(--card); padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h2 { border-bottom: 2px solid var(--primary); padding-bottom: 10px; color: var(--primary); }
+        .section { margin-bottom: 20px; padding: 15px; background: #f8fafc; border-radius: 8px; border: 1px solid #e2e8f0; }
+        label { display: block; font-weight: 700; margin-bottom: 5px; font-size: 0.9rem; }
+        select, input { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; margin-bottom: 10px; font-size: 1rem; }
+        button { width: 100%; padding: 15px; background: var(--primary); color: white; border: none; border-radius: 8px; font-weight: bold; font-size: 1.1rem; cursor: pointer; transition: 0.3s; }
+        button:hover { background: #4338ca; }
+        
+        /* v2.0의 결과 카드 스타일 */
+        .result-box { margin-top: 20px; display: none; }
+        .comparison-card { display: flex; gap: 10px; margin-top: 15px; }
+        .option { flex: 1; padding: 15px; border-radius: 8px; text-align: center; border: 1px solid #e2e8f0; }
+        .winner { border: 2px solid var(--primary); background: #eef2ff; transform: scale(1.02); box-shadow: 0 4px 12px rgba(79, 70, 229, 0.15); }
+        .loser { opacity: 0.7; background: #f1f5f9; }
+        .amount { font-size: 1.4rem; font-weight: 800; margin: 10px 0; color: #1e293b; }
+        /* 배지 기본 스타일 */
+        .badge {
+            display: inline-block;
+            padding: 6px 12px;      /* 크기를 키움 */
+            border-radius: 4px;
+            font-size: 0.9rem;      /* 글자 크기 키움 */
+            font-weight: 800;       /* 글자 굵게 */
+            margin-bottom: 8px;
+            letter-spacing: -0.5px;
+        }
+
+        /* [승리/추천] 배지 강조 스타일 (수정됨) */
+        .badge-win {
+            background: var(--primary);
+            color: white;
+            box-shadow: 0 4px 6px rgba(37, 99, 235, 0.3); /* 그림자 추가로 입체감 */
+            border: 2px solid white;    /* 테두리 추가 */
+            transform: translateY(-2px); /* 살짝 위로 띄움 */
+        }
+
+        /* [패배/비효율] 배지 스타일 */
+        .badge-lose {
+            background: var(--secondary);
+            color: white;
+            opacity: 0.8;
+        }
+        .fail-alert { background: #fef2f2; border: 1px solid var(--danger); color: var(--danger); padding: 15px; border-radius: 8px; margin-top: 15px; }
+        
+        /* 숨김 처리를 위한 유틸리티 */
+        .hidden { display: none; }
+
+        
+        /* [핵심] 승리(추천) 카드: 진한 테두리와 배경색 */
+        .card-win {
+            border: 3px solid var(--primary) !important; /* 진한 보라색 테두리 */
+            background: #eef2ff !important;              /* 연한 보라색 배경 */
+            transform: scale(1.02);                      /* 살짝 커짐 */
+            box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.4); /* 그림자 */
+            position: relative;
+            z-index: 10;
+            transition: all 0.3s ease;
+        }
+
+        /* 패배(비효율) 카드: 흐리게 처리 */
+        .card-lose {
+            opacity: 0.6;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            filter: grayscale(10%);
+        }
+        
+
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>💰 연말정산 도우미(월세) v1.0</h2>
+    <p style="font-size:0.9rem; color:#64748b;">세액공제 vs 소득공제 진단</p>
+
+    <div class="section" style="background-color: #e0e7ff; border-color: #c7d2fe;">
+        <label>Step 1. 직업 유형 선택</label>
+        <select id="userType" onchange="toggleMode()">
+            <option value="employee">직장인 (근로소득자)</option>
+            <option value="freelancer">프리랜서 / 자영업자</option>
+        </select>
+    </div>
+
+    <div id="employeeSection" class="section">
+        <label>1. 2025년 12월 31일 기준 주택 소유</label>
+        <select id="isHouseOwner">
+            <option value="no">무주택 (안전)</option>
+            <option value="yes">유주택 (본인/세대원 등기 있음)</option>
+        </select>
+
+        <label>2. 주택 요건 (85㎡ 이하 or 기준시가 4억 이하)</label>
+        <select id="houseSpec">
+            <option value="yes">충족</option>
+            <option value="no">미충족</option>
+        </select>
+        
+        <label>3. 총급여액 (세전 연봉)</label>
+        <input type="text" id="salary" onkeyup="formatCurrency(this)" placeholder="숫자만 입력 (예: 70,000,000)">
+
+        <label>4. 월세 총액 (1년간 낸 합계액)</label>
+        <input type="text" id="rent" onkeyup="formatCurrency(this)" placeholder="숫자만 입력 (예: 9,600,000)">
+    </div>
+
+    <div id="freelancerSection" class="section hidden">
+        <label>1. 성실신고확인대상 사업자입니까?</label>
+        <select id="isSincere">
+            <option value="no">아니오 (일반 프리랜서/사업자) - 90% 해당</option>
+            <option value="yes">예 (고소득 전문직 등)</option>
+        </select>
+        <div style="font-size:0.85rem; color:#64748b; margin-bottom:10px;">
+            * 일반 프리랜서는 월세 세액공제 대상이 아닙니다.
+        </div>
+    </div>
+
+    <button onclick="analyzeROI()">최적 전략 분석 (Analyze)</button>
+
+    <div id="result" class="result-box"></div>
+</div>
+
+<script>
+    // [추가된 함수 1] 입력 시 실시간으로 콤마(,)를 찍어줌
+    function formatCurrency(input) {
+        let value = input.value.replace(/[^0-9]/g, ''); // 숫자 외 제거
+        if (value) {
+            input.value = Number(value).toLocaleString(); // 콤마 포맷팅
+        } else {
+            input.value = '';
+        }
+    }
+
+    // [추가된 함수 2] 계산할 때 콤마(,)를 제거하고 숫자로 변환
+    function getCleanNumber(id) {
+        const val = document.getElementById(id).value;
+        return Number(val.replace(/,/g, '')) || 0;
+    }
+
+
+    // 모드 전환 함수
+    function toggleMode() {
+        const type = document.getElementById('userType').value;
+        const empSec = document.getElementById('employeeSection');
+        const freeSec = document.getElementById('freelancerSection');
+        const resultDiv = document.getElementById('result');
+
+        resultDiv.style.display = 'none'; // 결과 초기화
+
+        if(type === 'employee') {
+            empSec.classList.remove('hidden');
+            freeSec.classList.add('hidden');
+        } else {
+            empSec.classList.add('hidden');
+            freeSec.classList.remove('hidden');
+        }
+    }
+
+    // 분석 로직
+    function analyzeROI() {
+        const userType = document.getElementById('userType').value;
+        const resultDiv = document.getElementById('result');
+        let html = '';
+
+// === 1. 직장인 로직 (수정됨: 한도 적용 및 동적 비교) ===
+        if(userType === 'employee') {
+            const isOwner = document.getElementById('isHouseOwner').value === 'yes';
+            const badSpec = document.getElementById('houseSpec').value === 'no';
+            const salary = getCleanNumber('salary');
+            const rent = getCleanNumber('rent');
+
+            if(salary === 0 || rent === 0) { alert("연봉과 월세액을 입력해주세요."); return; }
+
+            // [A] 세액공제 계산
+            let creditEligible = true;
+            let failReason = "";
+            if (isOwner) { creditEligible = false; failReason = "유주택자 (12.31 기준)"; }
+            else if (badSpec) { creditEligible = false; failReason = "주택 요건 미달"; }
+            else if (salary > 80000000) { creditEligible = false; failReason = "총급여 8,000만 원 초과"; }
+
+            let creditAmount = 0;
+            if (creditEligible) {
+                const limit = Math.min(rent, 10000000); // 세액공제 한도 1,000만 원
+                const rate = salary <= 55000000 ? 0.17 : 0.15;
+                creditAmount = Math.floor(limit * rate);
+            }
+
+            // [B] 소득공제 추정 (버그 수정: 한도 300만 원 적용)
+            let taxBase = Math.max(salary - 15000000, 0); 
+            let marginalRate = 0.06;
+            if (taxBase > 88000000) marginalRate = 0.35;
+            else if (taxBase > 50000000) marginalRate = 0.24;
+            else if (taxBase > 14000000) marginalRate = 0.15;
+
+            // *핵심 수정*: 현금영수증 소득공제 한도(약 300만 원) 강제 적용
+            const deductionLimit = 3000000; 
+            const finalDeductionBase = Math.min(rent * 0.3, deductionLimit);
+            const deductionBenefit = Math.floor(finalDeductionBase * marginalRate);
+
+            // [C] 결과 출력 (동적 승패 판정)
+            if (creditEligible) {
+                const diff = creditAmount - deductionBenefit;
+                const isCreditWin = creditAmount >= deductionBenefit;
+                
+                // 스타일 동적 적용
+                const winStyle = "card-win";
+                const loseStyle = "card-lose";
+
+                html = `
+                    <div style="text-align:center; margin-bottom:15px;">
+                        <h3>🚀 분석 결과: "${isCreditWin ? '세액공제' : '소득공제'}" 유리</h3>
+                        <p>차액은 약 <strong>${Math.abs(diff).toLocaleString()}원</strong> 입니다.</p>
+                    </div>
+                    <div class="comparison-card">
+                        <div class="option ${isCreditWin ? winStyle : loseStyle}">
+                            <span class="badge ${isCreditWin ? 'badge-win' : 'badge-lose'}">${isCreditWin ? '추천✨' : '비효율⚠'}</span>
+                            <h4>세액공제</h4>
+                            <div class="amount">+${creditAmount.toLocaleString()}원</div>
+                            <small>세금 직접 감면</small>
+                        </div>
+                        <div class="option ${!isCreditWin ? winStyle : loseStyle}">
+                            <span class="badge ${!isCreditWin ? 'badge-win' : 'badge-lose'}">${!isCreditWin ? '추천✨' : '비효율⚠'}</span>
+                            <h4>소득공제</h4>
+                            <div class="amount">+${deductionBenefit.toLocaleString()}원</div>
+                            <small>한도(300만) 적용됨</small>
+                        </div>
+                    </div>
+                `;
+            } else {
+                html = `
+                    <div class="fail-alert">
+                        <strong>🚫 세액공제 신청 불가</strong><br>
+                        원인: ${failReason}
+                    </div>
+                    <div class="comparison-card">
+                        <div class="option card-win" style="width:100%">
+                            <span class="badge badge-win">대안 전략 (Plan B)</span>
+                            <h4>소득공제 (현금영수증)</h4>
+                            <div class="amount">약 ${deductionBenefit.toLocaleString()}원 절세 효과</div>
+                            <p style="font-size:0.9rem;">홈택스에서 '주택임차료 현금영수증'을 발급받으세요.<br>(소득공제 한도 내 적용)</p>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+        // === 2. 프리랜서 로직 (심플하게 처리) ===
+        else {
+            const isSincere = document.getElementById('isSincere').value;
+            
+            if(isSincere === 'yes') {
+                 html = `
+                    <div class="fail-alert" style="background:#dcfce7; border-color:#16a34a; color:#14532d;">
+                        <strong>⚠️ 성실신고확인대상자 (특례)</strong><br>
+                        귀하는 예외적으로 <strong>세액공제 신청이 가능</strong>합니다.<br>
+                        (종합소득세 신고 시 반영)
+                    </div>
+                `;
+            } else {
+                html = `
+                    <div class="fail-alert">
+                        <strong>🚫 세액공제 대상 아님</strong><br>
+                        일반 프리랜서는 월세 세액공제(조특법 95조의2)를 받을 수 없습니다.
+                    </div>
+                    <div class="comparison-card">
+                         <div class="option winner" style="width:100%; border-color:#64748b;">
+                            <span class="badge" style="background:#64748b; color:white;">대안 전략</span>
+                            <h4>비용 처리 (Expense)</h4>
+                            <p style="font-size:0.9rem; margin-top:10px;">
+                                사업장 월세는 100% 경비 처리 가능.<br>
+                                주거용은 원칙적 불가하나, '사업용 사용 비율'에 따라<br>
+                                제한적 인정 가능성 있음 (세무사 상담 권장)
+                            </p>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        resultDiv.style.display = 'block';
+        resultDiv.innerHTML = html;
+    }
+</script>
+
+</body>
+</html>
