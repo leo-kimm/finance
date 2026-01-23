@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
@@ -82,14 +82,34 @@
             filter: grayscale(10%);
         }
         
+        /* ▼▼▼ [추가] 꿀팁 모달 & 버튼 스타일 ▼▼▼ */
+        .btn-tip {
+            width: 100%; margin-top: 15px; padding: 12px;
+            background: #ffffff; color: #64748b;
+            border: 2px dashed #cbd5e1; border-radius: 8px;
+            font-weight: 700; cursor: pointer; transition: 0.2s;
+        }
+        .btn-tip:hover { border-color: var(--primary); color: var(--primary); background: #f8fafc; }
 
+        /* 모달(팝업) 배경 및 박스 */
+        .modal { display: none; position: fixed; z-index: 100; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.6); backdrop-filter: blur(2px); }
+        .modal-content { background-color: #fefefe; margin: 15% auto; padding: 25px; border: 1px solid #888; width: 85%; max-width: 500px; border-radius: 12px; position: relative; animation: slideDown 0.3s; }
+        
+        /* 닫기 버튼 및 내부 박스 */
+        .close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; line-height: 1; }
+        .close:hover { color: #000; }
+        .tip-box { background: #f0f9ff; border-left: 4px solid #0ea5e9; padding: 15px; margin-bottom: 15px; border-radius: 6px; }
+        .tip-title { display:block; font-weight:800; color:#0369a1; margin-bottom:5px; }
+
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
+        /* ▲▲▲ 여기까지 추가 ▲▲▲ */
 
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h2>💰 연말정산 도우미(월세) v1.0</h2>
+    <h2>💰 연말정산 도우미(월세) v2.0</h2>
     <p style="font-size:0.9rem; color:#64748b;">세액공제 vs 소득공제 진단</p>
 
     <div class="section" style="background-color: #e0e7ff; border-color: #c7d2fe;">
@@ -116,8 +136,16 @@
         <label>3. 총급여액 (세전 연봉)</label>
         <input type="text" id="salary" onkeyup="formatCurrency(this)" placeholder="숫자만 입력 (예: 70,000,000)">
 
-        <label>4. 월세 총액 (1년간 낸 합계액)</label>
-        <input type="text" id="rent" onkeyup="formatCurrency(this)" placeholder="숫자만 입력 (예: 9,600,000)">
+        <label>4. 1년간 낸 월세 총액 (⚠️재직 기간만 합산!)</label>
+        
+        <div style="background:#fff1f2; border:1px solid #fda4af; padding:10px; border-radius:6px; margin-bottom:8px; font-size:0.85rem; color:#9f1239;">
+            <strong>🚨 Critical Check:</strong><br>
+            이직 사이 <strong>'공백기(무직 기간)'</strong>에 낸 월세는 공제 <strong>절대 불가</strong>합니다.<br>
+            (예: 1~2월 백수, 3월 입사 → 3월~12월분만 입력)
+        </div>
+
+        <input type="text" id="rent" onkeyup="formatCurrency(this)" placeholder="예: 무직 기간 빼고 8,000,000">
+        
     </div>
 
     <div id="freelancerSection" class="section hidden">
@@ -134,6 +162,35 @@
     <button onclick="analyzeROI()">최적 전략 분석 (Analyze)</button>
 
     <div id="result" class="result-box"></div>
+
+
+    <button class="btn-tip" onclick="openModal()">🛡️ 놓친 공제 꿀팁 보기</button>
+
+    <div id="tipModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <h3 style="margin-top:0; border-bottom:2px solid #4f46e5; padding-bottom:10px; color:#1e293b;">💡 시크릿 가이드</h3>
+            
+            <div class="tip-box">
+                <span class="tip-title">1. 타임머신 청구 (경정청구)</span>
+                <span style="font-size:0.9rem; color:#334155;">
+                    "작년, 재작년에 몰라서 못 받은 월세 공제!"<br>
+                    <strong>5년 전 내역</strong>까지 지금 신청해서 현금으로 돌려받을 수 있습니다.<br>
+                    (홈택스 > 신고/납부 > 종합소득세 > 경정청구)
+                </span>
+            </div>
+
+            <div class="tip-box" style="background:#f0fdf4; border-color:#16a34a;">
+                <span class="tip-title" style="color:#15803d;">2. 셰어하우스 분할 공제</span>
+                <span style="font-size:0.9rem; color:#334155;">
+                    친구와 같이 살아도 <strong>내가 낸 월세만큼</strong> 공제 가능!<br>
+                    단, 세대주가 아닌 '세대원'으로 등록하고,<br>
+                    반드시 <strong>내 명의로 송금한 이체증</strong>이 있어야 합니다.
+                </span>
+            </div>
+        </div>
+    </div>
+
 </div>
 
 <script>
@@ -225,7 +282,15 @@
                 html = `
                     <div style="text-align:center; margin-bottom:15px;">
                         <h3>🚀 분석 결과: "${isCreditWin ? '세액공제' : '소득공제'}" 유리</h3>
-                        <p>차액은 약 <strong>${Math.abs(diff).toLocaleString()}원</strong> 입니다.</p>
+                        <p style="font-size:1.05rem;">
+                            차액은 약 
+                            <strong style="color: #dc2626; font-size: 1.2rem;">
+                                ▲${Math.abs(diff).toLocaleString()}원
+                            </strong> 
+                            입니다.
+                        </p>
+
+                    
                     </div>
                     <div class="comparison-card">
                         <div class="option ${isCreditWin ? winStyle : loseStyle}">
@@ -295,6 +360,25 @@
         resultDiv.style.display = 'block';
         resultDiv.innerHTML = html;
     }
+
+
+    /* ▼▼▼ [추가] 팝업창 열고 닫는 기능 ▼▼▼ */
+    function openModal() {
+        document.getElementById('tipModal').style.display = 'block';
+    }
+    function closeModal() {
+        document.getElementById('tipModal').style.display = 'none';
+    }
+    // 팝업창 바깥 영역을 클릭해도 닫히게 설정
+    window.onclick = function(event) {
+        const modal = document.getElementById('tipModal');
+        if (event.target == modal) {
+            modal.style.display = "none";
+        }
+    }
+    /* ▲▲▲ 여기까지 추가 ▲▲▲ */
+
+
 </script>
 
 </body>
